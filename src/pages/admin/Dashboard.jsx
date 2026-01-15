@@ -104,12 +104,7 @@ const Dashboard = () => {
       }
     });
   };
-git init
-git add .
-git commit -m "HAHAHA"
-git branch -M main
-git remote add origin <แปะลิงก์_Repo_ของคุณตรงนี้>
-git push -u origin main
+
   const handleShowInfo = (order) => {
     Swal.fire({
       background: '#1e293b',
