@@ -1,209 +1,310 @@
 import { useEffect, useState, useRef } from 'react';
 import { orderService } from '../../services/endpoints';
 import Swal from 'sweetalert2';
-import { RefreshCcw, ChefHat, CheckCircle, XCircle, Clock, Printer, Bell, ArrowUpRight, Image as ImageIcon } from 'lucide-react';
+import { ChefHat, Clock, CheckCircle, XCircle, MapPin, Phone, Search, Filter, Flame, Timer } from 'lucide-react';
 
 const Dashboard = () => {
   const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [currentTime, setCurrentTime] = useState(new Date()); // ไว้สำหรับรันนาฬิกา
+  
   const prevOrderCount = useRef(0);
-
-  // 🔊 เสียงแจ้งเตือน
   const notificationSound = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
 
+  // 1. Fetch Orders & Auto Refresh
   useEffect(() => {
     fetchOrders();
-    const interval = setInterval(fetchOrders, 3000);
+    const interval = setInterval(() => {
+        fetchOrders();
+        setCurrentTime(new Date()); // อัปเดตเวลาทุกวินาทีเพื่อให้ Timer เดิน
+    }, 2000); 
     return () => clearInterval(interval);
   }, []);
 
+  // 2. Sound Alert
   useEffect(() => {
-    if (orders.length > 0) {
-        if (orders.length > prevOrderCount.current && prevOrderCount.current !== 0) {
-            notificationSound.play().catch(e => console.log("Audio play failed", e));
-            Swal.mixin({
-                toast: true, position: 'top-end', showConfirmButton: false, timer: 3000,
-                background: '#4ade80', color: '#fff'
-            }).fire({ icon: 'success', title: '🔔 มีออเดอร์ใหม่เข้ามา!' });
-        }
-        prevOrderCount.current = orders.length;
+    if (orders.length > 0 && orders.length > prevOrderCount.current && prevOrderCount.current !== 0) {
+        notificationSound.play().catch(e => {});
+        const Toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 3000, background: '#10b981', color: '#fff' });
+        Toast.fire({ icon: 'success', title: '🚀 New Order Incoming!' });
     }
+    prevOrderCount.current = orders.length;
   }, [orders]);
 
   const fetchOrders = async () => {
     try {
       const res = await orderService.getAll();
-      let data = res.data.data || res.data || [];
-      if (Array.isArray(data)) {
-          data.sort((a, b) => b.order_id - a.order_id);
-          setOrders(data);
-      }
-      setLoading(false);
-    } catch (error) {
-      console.error("Error fetching orders:", error);
-    }
+      const data = res.data.data || res.data || [];
+      if (Array.isArray(data)) setOrders(data);
+    } catch (error) { console.error("Error:", error); }
   };
 
-  const handleStatusChange = async (orderId, newStatus) => {
-    try {
-      await orderService.updateStatus(orderId, newStatus);
-      setOrders(orders.map(o => o.order_id === orderId ? { ...o, order_status: newStatus } : o));
-      const toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1500 });
-      toast.fire({ icon: 'success', title: `สถานะเปลี่ยนเป็น: ${newStatus}` });
-    } catch (error) {
-      Swal.fire('Error', 'เปลี่ยนสถานะไม่สำเร็จ', 'error');
-    }
-  };
-
-  const handleShowReceipt = (order) => {
-    // ... (โค้ดใบเสร็จเดิม) ...
+// 🛠️ ฟังก์ชันเปลี่ยนสถานะแบบ "Mini Sci-Fi" (เล็ก กระชับ เท่)
+  const handleChangeStatus = (order) => {
     Swal.fire({
-        title: '<span class="text-xl font-bold">🧾 ใบเสร็จรับเงิน</span>',
-        html: `... (เนื้อหาใบเสร็จเดิม) ...`, // ย่อไว้เพื่อความกระชับ
-        confirmButtonText: '🖨️ พิมพ์', confirmButtonColor: '#3b82f6', showCancelButton: true, cancelButtonText: 'ปิด'
+      // ส่วนหัวข้อย่อขนาดลง
+      title: `<div class="flex flex-col items-center gap-1">
+                <span class="text-[10px] font-bold text-slate-500 tracking-widest uppercase">CONTROLS</span>
+                <span class="text-xl font-black text-white">UPDATE STATUS</span>
+                <span class="text-xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded border border-slate-700 font-mono">#${order.order_id}</span>
+              </div>`,
+      background: '#0f172a',
+      width: '380px', // 👈 กำหนดความกว้างให้เล็กลง (ไม่เต็มจอ)
+      padding: '1.5rem',
+      html: `
+        <div class="grid grid-cols-2 gap-3 mt-4">
+          <button id="btn-pending" class="group relative p-3 rounded-xl border border-yellow-500/20 bg-yellow-500/5 hover:bg-yellow-500 transition-all duration-200 flex flex-col items-center gap-2 overflow-hidden">
+            <div class="p-2 rounded-full bg-yellow-500/10 group-hover:bg-white/20 text-yellow-500 group-hover:text-white transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <span class="text-yellow-500 group-hover:text-white font-bold tracking-wider uppercase text-[10px]">Pending</span>
+          </button>
+
+          <button id="btn-cooking" class="group relative p-3 rounded-xl border border-orange-500/20 bg-orange-500/5 hover:bg-orange-500 transition-all duration-200 flex flex-col items-center gap-2 overflow-hidden">
+            <div class="p-2 rounded-full bg-orange-500/10 group-hover:bg-white/20 text-orange-500 group-hover:text-white transition-colors animate-pulse">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.1.2-2.2.6-3.3a1 1 0 0 1 .9 2.8z"/></svg>
+            </div>
+            <span class="text-orange-500 group-hover:text-white font-bold tracking-wider uppercase text-[10px]">Cooking</span>
+          </button>
+
+          <button id="btn-completed" class="group relative p-3 rounded-xl border border-green-500/20 bg-green-500/5 hover:bg-green-500 transition-all duration-200 flex flex-col items-center gap-2 overflow-hidden">
+            <div class="p-2 rounded-full bg-green-500/10 group-hover:bg-white/20 text-green-500 group-hover:text-white transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <span class="text-green-500 group-hover:text-white font-bold tracking-wider uppercase text-[10px]">Completed</span>
+          </button>
+
+          <button id="btn-cancelled" class="group relative p-3 rounded-xl border border-red-500/20 bg-red-500/5 hover:bg-red-500 transition-all duration-200 flex flex-col items-center gap-2 overflow-hidden">
+            <div class="p-2 rounded-full bg-red-500/10 group-hover:bg-white/20 text-red-500 group-hover:text-white transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+            </div>
+            <span class="text-red-500 group-hover:text-white font-bold tracking-wider uppercase text-[10px]">Cancel</span>
+          </button>
+        </div>
+      `,
+      showConfirmButton: false,
+      showCloseButton: true,
+      closeButtonHtml: '<span class="text-slate-500 hover:text-white text-xl">&times;</span>',
+      didOpen: () => {
+        const handleUpdate = async (status) => {
+           Swal.close();
+           try {
+             await orderService.updateStatus(order.order_id, status);
+             setOrders(prev => prev.map(o => o.order_id === order.order_id ? { ...o, order_status: status } : o));
+             const Toast = Swal.mixin({ toast: true, position: 'bottom-end', showConfirmButton: false, timer: 2000, background: '#1e293b', color: '#fff' });
+             Toast.fire({ icon: 'success', title: `Updated to ${status}` });
+           } catch (error) { Swal.fire('Error', 'Update failed', 'error'); }
+        };
+
+        document.getElementById('btn-pending').addEventListener('click', () => handleUpdate('Pending'));
+        document.getElementById('btn-cooking').addEventListener('click', () => handleUpdate('Cooking'));
+        document.getElementById('btn-completed').addEventListener('click', () => handleUpdate('Completed'));
+        document.getElementById('btn-cancelled').addEventListener('click', () => handleUpdate('Cancelled'));
+      }
+    });
+  };
+git init
+git add .
+git commit -m "HAHAHA"
+git branch -M main
+git remote add origin <แปะลิงก์_Repo_ของคุณตรงนี้>
+git push -u origin main
+  const handleShowInfo = (order) => {
+    Swal.fire({
+      background: '#1e293b',
+      color: '#fff',
+      html: `
+        <div class="text-left space-y-4">
+           <h2 class="text-2xl font-bold text-orange-500 mb-4">Customer Details</h2>
+           <div class="flex items-center gap-4 bg-slate-800 p-4 rounded-xl border border-slate-700">
+              <div class="bg-orange-500/20 p-3 rounded-full text-orange-500"><span class="material-icons">person</span></div>
+              <div>
+                <p class="text-xs text-slate-400 uppercase">Customer Name</p>
+                <p class="font-bold text-xl">${order.customer_name || 'Walk-in'}</p>
+              </div>
+           </div>
+           <div class="flex items-center gap-4 bg-slate-800 p-4 rounded-xl border border-slate-700 cursor-pointer hover:bg-slate-700 transition" onclick="navigator.clipboard.writeText('${order.phone_number}')">
+              <div class="bg-blue-500/20 p-3 rounded-full text-blue-400">📞</div>
+              <div>
+                <p class="text-xs text-slate-400 uppercase">Phone (Click to Copy)</p>
+                <p class="font-bold text-xl font-mono text-blue-400">${order.phone_number || '-'}</p>
+              </div>
+           </div>
+           <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+              <p class="text-xs text-slate-400 uppercase mb-1">Address</p>
+              <p class="text-gray-300">${order.address || 'Pick-up at store'}</p>
+           </div>
+        </div>
+      `,
+      showConfirmButton: false,
+      showCloseButton: true
     });
   };
 
-  const getStatusColor = (status) => {
+  // 🔥 ฟังก์ชันคำนวณเวลาที่ผ่านไป (Time Elapsed)
+  const getTimeElapsed = (dateString) => {
+    const start = new Date(dateString);
+    const diff = Math.floor((currentTime - start) / 1000); // วินาที
+    const minutes = Math.floor(diff / 60);
+    const seconds = diff % 60;
+    
+    // ถ้าเกิน 15 นาทีให้เป็นสีแดง
+    const color = minutes >= 15 ? 'text-red-500 animate-pulse' : 'text-gray-400';
+    return <span className={`font-mono font-bold ${color}`}>{minutes}m {seconds}s</span>;
+  };
+
+  const filteredOrders = orders.filter(o => {
+    const matchSearch = (o.customer_name+o.menu_name+o.order_id).toLowerCase().includes(searchTerm.toLowerCase());
+    const matchStatus = statusFilter === 'All' || o.order_status === statusFilter;
+    return matchSearch && matchStatus;
+  });
+
+  // สีขอบการ์ดตามสถานะ
+  const getBorderColor = (status) => {
     switch (status) {
-      case 'Pending': return 'bg-yellow-50 text-yellow-700 border-yellow-200 ring-yellow-100';
-      case 'Cooking': return 'bg-blue-50 text-blue-700 border-blue-200 ring-blue-100';
-      case 'Completed': return 'bg-green-50 text-green-700 border-green-200 ring-green-100';
-      case 'Cancelled': return 'bg-red-50 text-red-700 border-red-200 ring-red-100';
-      default: return 'bg-gray-50 text-gray-700 border-gray-200';
+      case 'Pending': return 'border-l-4 border-l-yellow-500';
+      case 'Cooking': return 'border-l-4 border-l-orange-600 ring-2 ring-orange-500/20';
+      case 'Completed': return 'border-l-4 border-l-green-500 opacity-70';
+      case 'Cancelled': return 'border-l-4 border-l-red-500 opacity-50 grayscale';
+      default: return 'border-l-4 border-l-gray-500';
     }
   };
 
-  const totalSales = orders.filter(o => o.order_status !== 'Cancelled').reduce((sum, order) => sum + Number(order.total_price || 0), 0);
-
   return (
-    <div className="animate-fade-in-up pb-10 p-6 bg-gray-50 min-h-screen">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-        <div>
-            <h1 className="text-3xl font-extrabold text-gray-800 flex items-center gap-3">
-            Admin Dashboard 
-            <span className="flex h-3 w-3 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
-            </span>
-            </h1>
-            <p className="text-gray-500 mt-1">ภาพรวมร้านค้าและจัดการออเดอร์แบบ Real-time</p>
+    <div className="min-h-screen bg-[#0f172a] text-white pb-10 font-sans">
+      
+      {/* 🚀 Top Bar: Dashboard Header */}
+      <div className="bg-[#1e293b] p-4 shadow-2xl border-b border-slate-700 sticky top-0 z-20 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div className="flex items-center gap-4">
+            <div className="bg-orange-600 p-2.5 rounded-xl shadow-lg shadow-orange-600/20">
+                <ChefHat size={28} className="text-white"/>
+            </div>
+            <div>
+                <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
+                    KDS <span className="text-orange-500">PRO</span>
+                </h1>
+                <p className="text-slate-400 text-xs font-medium flex items-center gap-1.5">
+                   <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse shadow-[0_0_10px_#22c55e]"></span> 
+                   SYSTEM ONLINE • {currentTime.toLocaleTimeString('th-TH')}
+                </p>
+            </div>
         </div>
-        <div className="flex items-center gap-3 bg-white p-2 rounded-full shadow-sm border">
-            <Bell size={18} className="text-orange-500 ml-2"/>
-            <span className="text-sm text-gray-600 pr-2">เปิดเสียงแจ้งเตือนแล้ว</span>
+
+        {/* Status Pills */}
+        <div className="flex gap-3">
+            <div className="flex flex-col items-center bg-[#0f172a] px-5 py-1.5 rounded-lg border border-slate-700/50">
+                <span className="text-[10px] text-slate-400 font-bold tracking-wider">PENDING</span>
+                <span className="text-2xl font-bold text-yellow-400 leading-none">{orders.filter(o=>o.order_status==='Pending').length}</span>
+            </div>
+            <div className="flex flex-col items-center bg-[#0f172a] px-5 py-1.5 rounded-lg border border-slate-700/50">
+                <span className="text-[10px] text-slate-400 font-bold tracking-wider">COOKING</span>
+                <span className="text-2xl font-bold text-orange-500 leading-none">{orders.filter(o=>o.order_status==='Cooking').length}</span>
+            </div>
+            <div className="flex flex-col items-center bg-[#0f172a] px-5 py-1.5 rounded-lg border border-slate-700/50">
+                <span className="text-[10px] text-slate-400 font-bold tracking-wider">DONE</span>
+                <span className="text-2xl font-bold text-green-500 leading-none">{orders.filter(o=>o.order_status==='Completed').length}</span>
+            </div>
         </div>
       </div>
 
-      {/* Stats Cards (ตกแต่งใหม่) */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-        <div className="bg-gradient-to-br from-gray-900 to-gray-700 p-6 rounded-2xl shadow-xl text-white relative overflow-hidden group">
-          <div className="absolute right-0 top-0 opacity-10 transform translate-x-4 -translate-y-4 group-hover:scale-110 transition">
-              <ArrowUpRight size={100} />
-          </div>
-          <div className="text-gray-300 mb-1 font-medium">ยอดขายรวมทั้งหมด</div>
-          <div className="text-4xl font-extrabold mt-2">฿{totalSales.toLocaleString()}</div>
-          <div className="mt-4 text-sm text-green-400 flex items-center gap-1">
-              <ArrowUpRight size={16}/> +12% จากเดือนที่แล้ว
-          </div>
-        </div>
-        
-        {/* การ์ดสถานะย่อย */}
-        {[
-            { title: 'ออเดอร์วันนี้', count: orders.length, color: 'blue', icon: <Bell/> },
-            { title: 'รอทำอาหาร', count: orders.filter(o => o.order_status === 'Pending').length, color: 'yellow', icon: <Clock/> },
-            { title: 'เสร็จสิ้น', count: orders.filter(o => o.order_status === 'Completed').length, color: 'green', icon: <CheckCircle/> }
-        ].map((stat, index) => (
-            <div key={index} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition duration-300">
-                <div className={`w-12 h-12 rounded-xl bg-${stat.color}-50 text-${stat.color}-500 flex items-center justify-center mb-4`}>
-                    {stat.icon}
+      {/* 🛠️ Toolbar */}
+      <div className="p-6 flex flex-col md:flex-row gap-4 items-center">
+         <div className="flex bg-[#1e293b] p-1.5 rounded-xl border border-slate-700 shadow-sm overflow-x-auto w-full md:w-auto">
+            {['All', 'Pending', 'Cooking', 'Completed'].map(status => (
+                <button key={status} onClick={() => setStatusFilter(status)}
+                    className={`px-5 py-2.5 rounded-lg text-sm font-bold transition-all duration-300 flex items-center gap-2 whitespace-nowrap
+                        ${statusFilter===status 
+                            ? 'bg-orange-600 text-white shadow-lg shadow-orange-600/30' 
+                            : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}>
+                    {status === 'Cooking' && <Flame size={14} className={statusFilter===status ? 'animate-bounce' : ''}/>}
+                    {status}
+                </button>
+            ))}
+         </div>
+         
+         <div className="flex-1 relative w-full">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={20}/>
+            <input type="text" placeholder="Search Order ID, Menu, or Customer..." 
+                   className="w-full pl-12 pr-4 py-3.5 bg-[#1e293b] rounded-xl border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 transition shadow-sm"
+                   value={searchTerm} onChange={(e)=>setSearchTerm(e.target.value)}/>
+         </div>
+      </div>
+
+      {/* 🃏 Cards Grid Layout (The Modern Look) */}
+      <div className="px-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        {filteredOrders.map(order => (
+            <div key={order.order_id} 
+                 className={`bg-[#1e293b] rounded-2xl overflow-hidden shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1 group flex flex-col ${getBorderColor(order.order_status)}`}>
+                
+                {/* Card Header */}
+                <div className="p-4 flex justify-between items-start border-b border-slate-700/50 bg-[#253045]">
+                    <div>
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Order</span>
+                            <span className="bg-slate-700 text-white px-2 py-0.5 rounded text-xs font-mono font-bold">#{order.order_id}</span>
+                        </div>
+                        <div className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                            <Timer size={12}/> {getTimeElapsed(order.order_date)} ago
+                        </div>
+                    </div>
+                    
+                    {/* Status Badge */}
+                    <div onClick={() => handleChangeStatus(order)} className="cursor-pointer">
+                        {order.order_status === 'Pending' && <span className="bg-yellow-500/20 text-yellow-500 px-3 py-1 rounded-full text-xs font-bold border border-yellow-500/30 flex items-center gap-1"><Clock size={12}/> PENDING</span>}
+                        {order.order_status === 'Cooking' && <span className="bg-orange-500/20 text-orange-500 px-3 py-1 rounded-full text-xs font-bold border border-orange-500/30 flex items-center gap-1 animate-pulse"><Flame size={12}/> COOKING</span>}
+                        {order.order_status === 'Completed' && <span className="bg-green-500/20 text-green-500 px-3 py-1 rounded-full text-xs font-bold border border-green-500/30 flex items-center gap-1"><CheckCircle size={12}/> DONE</span>}
+                        {order.order_status === 'Cancelled' && <span className="bg-red-500/20 text-red-500 px-3 py-1 rounded-full text-xs font-bold border border-red-500/30 flex items-center gap-1"><XCircle size={12}/> CANCEL</span>}
+                    </div>
                 </div>
-                <div className="text-gray-500 mb-1 font-medium">{stat.title}</div>
-                <div className="text-3xl font-bold text-gray-800">{stat.count}</div>
+
+                {/* Card Body */}
+                <div className="p-4 flex gap-4 items-center flex-1">
+                     <div className="w-16 h-16 rounded-xl overflow-hidden shadow-md flex-shrink-0 relative">
+                        <img src={order.image_url || 'https://placehold.co/150'} className="w-full h-full object-cover group-hover:scale-110 transition duration-500"/>
+                        {order.order_status === 'Cooking' && <div className="absolute inset-0 bg-orange-500/20 animate-pulse"></div>}
+                     </div>
+                     <div>
+                        <h3 className="font-bold text-lg text-gray-100 leading-tight">{order.menu_name}</h3>
+                        <div className="flex items-center gap-2 mt-1">
+                            <span className="text-slate-400 text-sm">Qty:</span>
+                            <span className="text-xl font-bold text-white bg-slate-700 px-2 rounded">x{order.quantity}</span>
+                        </div>
+                     </div>
+                </div>
+
+                {/* Card Footer */}
+                <div className="bg-[#0f172a]/50 p-4 border-t border-slate-700/50 flex flex-col gap-3">
+                    <div className="flex justify-between items-center text-sm">
+                        <div className="flex items-center gap-2 text-slate-300">
+                             <div className="w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center text-xs">👤</div>
+                             <span className="font-medium truncate max-w-[100px]">{order.customer_name}</span>
+                        </div>
+                        <span className="font-mono font-bold text-orange-400">฿{Number(order.total_price).toLocaleString()}</span>
+                    </div>
+
+                    <div className="flex gap-2 mt-1">
+                        <button onClick={() => handleChangeStatus(order)} 
+                            className="flex-1 bg-slate-700 hover:bg-slate-600 text-white py-2 rounded-lg text-xs font-bold transition border border-slate-600">
+                            UPDATE
+                        </button>
+                        <button onClick={() => handleShowInfo(order)} 
+                            className="w-10 bg-blue-600/20 hover:bg-blue-600 text-blue-400 hover:text-white py-2 rounded-lg transition flex items-center justify-center border border-blue-600/30">
+                            <MapPin size={16}/>
+                        </button>
+                    </div>
+                </div>
             </div>
         ))}
       </div>
 
-      {/* Orders Table (เพิ่มคอลัมน์รูปภาพ) */}
-      <div className="bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100">
-        <div className="p-6 border-b border-gray-100 flex justify-between items-center">
-            <h2 className="text-xl font-bold text-gray-800">รายการคำสั่งซื้อล่าสุด</h2>
-            <span className="text-sm text-gray-500">{orders.length} รายการ</span>
+      {filteredOrders.length === 0 && (
+        <div className="flex flex-col items-center justify-center h-96 text-slate-600">
+            <Filter size={64} className="mb-4 opacity-50"/>
+            <p className="text-xl font-bold">No Active Orders</p>
+            <p className="text-sm">Kitchen is clear, Chef!</p>
         </div>
-        <div className="overflow-x-auto">
-            <table className="w-full text-left whitespace-nowrap">
-            <thead className="bg-gray-50/50 text-gray-500 uppercase text-xs tracking-wider font-semibold">
-                <tr>
-                <th className="p-5 pl-8 rounded-tl-3xl">Order ID</th>
-                <th className="p-5">รูปภาพ</th> {/* ✨ คอลัมน์ใหม่ */}
-                <th className="p-5">เมนู / ลูกค้า</th>
-                <th className="p-5">ยอดรวม</th>
-                <th className="p-5 text-center">สถานะ</th>
-                <th className="p-5 text-center">ใบเสร็จ</th>
-                <th className="p-5 text-right pr-8 rounded-tr-3xl">เวลา</th>
-                </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-                {orders.map((order) => (
-                <tr key={order.order_id} className="hover:bg-orange-50/50 transition duration-150 group">
-                    <td className="p-4 pl-6 font-mono text-gray-400">#{order.order_id}</td>
-                    <td className="p-4">
-                    <div className="flex items-center gap-4">
-                        {/* 🖼️ Thumbnail image (uses order.image_url with fallbacks) */}
-                        <div className="w-16 h-16 rounded-xl overflow-hidden bg-gray-100 shadow-sm border border-gray-200 relative flex-shrink-0">
-                            <img 
-                                src={order.image_url || "https://placehold.co/100x100?text=No+Img"} 
-                                alt={order.menu_name}
-                                className="w-full h-full object-cover group-hover:scale-110 transition duration-500"
-                                onError={(e) => { e.target.onerror = null; e.target.src = "https://placehold.co/100x100?text=Error"; }}
-                            />
-                        </div>
-                        <div>
-                        <div className="font-bold text-gray-800 text-lg">{order.menu_name}</div>
-                        <div className="text-sm text-gray-500 flex items-center gap-1">
-                            โดย: <span className="font-medium text-gray-700">{order.customer_name || 'ลูกค้าทั่วไป'}</span>
-                            <span className="text-gray-300">|</span>
-                             จำนวน: x{order.quantity}
-                        </div>
-                        </div>
-                    </div>
-                    </td>
-                    <td className="p-4 font-bold text-xl text-orange-600">฿{Number(order.total_price).toLocaleString()}</td>
-                    <td className="p-4 text-center relative">
-                        {/* ปุ่มเปลี่ยนสถานะ (เหมือนเดิม) */}
-                        <div className="relative inline-block group/status z-10">
-                            <button className={`px-4 py-2 rounded-full text-xs font-bold border ring-2 ring-opacity-50 flex items-center gap-2 mx-auto cursor-pointer shadow-sm hover:shadow-md transition-all ${getStatusColor(order.order_status)}`}>
-                                {/* ... ไอคอนสถานะ ... */}
-                                {order.order_status}
-                            </button>
-                            {/* ... Dropdown เมนู ... */}
-                            <div className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 w-36 bg-white rounded-2xl shadow-xl border border-gray-100 hidden group-hover/status:block overflow-hidden animate-in fade-in slide-in-from-top-2">
-                                {['Pending', 'Cooking', 'Completed', 'Cancelled'].map(status => (
-                                    <button key={status} onClick={() => handleStatusChange(order.order_id, status)} 
-                                        className="w-full text-left px-4 py-3 text-sm font-medium hover:bg-orange-50 text-gray-600 hover:text-orange-600 transition flex items-center gap-2">
-                                        <span className={`w-2 h-2 rounded-full bg-${status === 'Pending' ? 'yellow' : status === 'Cooking' ? 'blue' : status === 'Completed' ? 'green' : 'red'}-400`}></span>
-                                        {status}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </td>
-                    <td className="p-4 text-center">
-                        <button onClick={() => handleShowReceipt(order)} className="p-3 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition shadow-sm border border-transparent hover:border-blue-100 group/btn relative">
-                            <Printer size={20} />
-                            <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded-md opacity-0 group-hover/btn:opacity-100 transition pointer-events-none whitespace-nowrap">พิมพ์ใบเสร็จ</span>
-                        </button>
-                    </td>
-                    <td className="p-4 pr-8 text-right text-sm text-gray-500 font-medium">
-                    {order.order_date ? new Date(order.order_date).toLocaleTimeString('th-TH', {hour: '2-digit', minute:'2-digit'}) : '-'} น.
-                    </td>
-                </tr>
-                ))}
-            </tbody>
-            </table>
-        </div>
-      </div>
+      )}
     </div>
   );
 };
