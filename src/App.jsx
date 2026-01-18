@@ -8,6 +8,7 @@ import AdminLayout from './layouts/AdminLayout';
 import Dashboard from './pages/admin/Dashboard';
 import ManageMenu from './pages/admin/ManageMenu';
 import ManageShops from './pages/admin/ManageShops';
+import Settings from './pages/admin/Settings';
 
 const router = createBrowserRouter([
 {
@@ -16,7 +17,8 @@ const router = createBrowserRouter([
     children: [
       { path: 'dashboard', element: <Dashboard /> },
       { path: 'menus', element: <ManageMenu /> }, // เพิ่ม Route นี้
-      { path: 'shops', element: <ManageShops /> }, 
+      { path: 'shops', element: <ManageShops /> },
+      { path: 'settings', element: <Settings /> }
     ],
   },
   {
@@ -26,6 +28,7 @@ const router = createBrowserRouter([
       { path: '/', element: <Home /> },
       { path: '/shop/:id', element: <ShopDetail /> },
       { path: '/cart', element: <Cart /> },
+      { path: 'settings', element: <Settings /> }
     ],
   },
   {
